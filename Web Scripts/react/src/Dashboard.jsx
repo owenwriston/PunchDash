@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { deleteProject, getProjects } from './api.js';
-import { phpPage, PROJECT_PAGE } from './config.js';
+import { exportReport } from './exportReport.js';
 
 const STATUSES = ['active', 'on_hold', 'completed', 'archived'];
 const label = (s) => s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -21,6 +21,8 @@ export default function Dashboard({ user, flash, onClearFlash, onFlash, onCreate
   const [error, setError] = useState('');
   const [busyPid, setBusyPid] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
+  const [exporting, setExporting] = useState('');     // progress text while a PDF is being made
+  const [exportNote, setExportNote] = useState('');
   const latest = useRef(0);
 
   const set = (key) => (e) => setFilters((f) => ({ ...f, [key]: e.target.value }));
@@ -46,6 +48,23 @@ export default function Dashboard({ user, flash, onClearFlash, onFlash, onCreate
     return () => clearTimeout(timer);
   }, [filters, reloadKey]);
 
+  // One project ({ pids: [id] }) or all of them ({ all: true }): downloads a PDF with a picture of every stamp
+  async function runExport(opts) {
+    if (exporting) return;
+    setError('');
+    setExportNote('');
+    setExporting('Starting…');
+    const res = await exportReport({ ...opts, onProgress: setExporting });
+    setExporting('');
+    if (!res.ok) {
+      if (res.auth !== false) setError(res.error || 'Could not create the PDF.');
+      return;
+    }
+    setExportNote(res.skipped > 0
+      ? `The PDF was downloaded, but ${res.skipped} floorplan${res.skipped === 1 ? '' : 's'} could not be captured, so those stamps have no picture.`
+      : 'The PDF was downloaded.');
+  }
+
   async function handleDelete(p) {
     const ok = window.confirm(
       `Delete "${p.name}"? This permanently deletes its floorplans, tasks and attachments and cannot be undone.`
@@ -68,12 +87,16 @@ export default function Dashboard({ user, flash, onClearFlash, onFlash, onCreate
     <section className="wide" aria-labelledby="dash-title">
       <div className="page-head">
         <div>
-          <h1 id="dash-title">Project Dashboard</h1>
+          <h1 id="dash-title">Your projects</h1>
           <p className="subtitle">Welcome, {user.fname}.</p>
         </div>
         <div className="actions">
+          <button type="button" className="btn btn-small btn-outline" onClick={() => runExport({ all: true })} disabled={!!exporting}>
+            Export all projects
+          </button>
+          <a className="btn btn-small btn-outline" href="#/settings">Account settings</a>
           {user.can_manage_users && (
-            <a className="btn btn-small btn-outline" href={phpPage('manage-users.php')}>Manage users</a>
+            <a className="btn btn-small btn-outline" href="#/manage-users">Manage users</a>
           )}
           {user.can_create_project && (
             <button type="button" className="btn btn-small" onClick={onCreateProject}>
@@ -89,6 +112,12 @@ export default function Dashboard({ user, flash, onClearFlash, onFlash, onCreate
         </p>
       )}
       {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {exporting && <p className="alert alert-ok" role="status">{exporting}</p>}
+      {exportNote && !exporting && (
+        <p className="alert alert-ok" role="status">
+          {exportNote} <button type="button" className="link" onClick={() => setExportNote('')}>Dismiss</button>
+        </p>
+      )}
 
       <div className="filters" role="search">
         <label className="field grow">
@@ -161,15 +190,16 @@ export default function Dashboard({ user, flash, onClearFlash, onFlash, onCreate
                 {projects.map((p) => (
                   <tr key={p.pid}>
                     <td>
-                      <a className="proj-link" href={`${phpPage(PROJECT_PAGE)}?pid=${p.pid}`}>{p.name}</a>
+                      <a className="proj-link" href={`#/project/${p.pid}`}>{p.name}</a>
                     </td>
                     <td>{p.location}</td>
                     <td><span className={`badge badge-${p.status}`}>{label(p.status)}</span></td>
                     <td>{formatDate(p.updated)}</td>
                     <td className="right">
-                      <a className="btn btn-small btn-outline" href={phpPage(`export-project-pdf.php?pid=${p.pid}`)}>
+                      <button type="button" className="btn btn-small btn-outline" disabled={!!exporting}
+                        onClick={() => runExport({ pids: [p.pid] })}>
                         Export PDF
-                      </a>
+                      </button>
                       {p.can_delete && (
                         <button
                           type="button"

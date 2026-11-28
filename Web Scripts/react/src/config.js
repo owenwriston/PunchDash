@@ -12,5 +12,3 @@ export const API_BASE = import.meta.env.DEV ? '/api' : `${PHP_FOLDER}/api`;
 // Link to one of the PHP pages in CMSC447/frontend/
 export const phpPage = (page) => `${PHP_ORIGIN}${PHP_FOLDER}/frontend/${page}`;
 
-// The PHP page that shows a single project (open with ?pid=N)
-export const PROJECT_PAGE = 'project-display.php';

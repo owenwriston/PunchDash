@@ -1,10 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createProject, getAssignableUsers } from './api.js';
-
-const MAX_BYTES = 20 * 1024 * 1024; // keep in sync with MAX_PDF_BYTES in services/upload-fp.php
-
-const isPdf = (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
-const size = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+import { fileSize as size, mergePickedFiles } from './fileUtils.js';
 
 export default function CreateProject({ user, onCancel, onCreated }) {
   const [name, setName] = useState('');
@@ -16,6 +12,7 @@ export default function CreateProject({ user, onCancel, onCreated }) {
   const [peopleFilter, setPeopleFilter] = useState('');
   const [error, setError] = useState('');
   const [fileProblem, setFileProblem] = useState('');
+  const [fileNames, setFileNames] = useState({});   // optional floorplan names typed for each file
   const [busy, setBusy] = useState(false);
   const fileInput = useRef(null);
 
@@ -48,18 +45,18 @@ export default function CreateProject({ user, onCancel, onCreated }) {
   function addFiles(e) {
     const picked = Array.from(e.target.files || []);
     e.target.value = ''; // allow choosing the same file again later
-    const problems = [];
-    const next = [...files];
-    for (const f of picked) {
-      if (!isPdf(f)) { problems.push(`"${f.name}" is not a PDF.`); continue; }
-      if (f.size > MAX_BYTES) { problems.push(`"${f.name}" is larger than 20 MB.`); continue; }
-      if (next.some((x) => x.name === f.name && x.size === f.size)) continue; // already added
-      next.push(f);
-    }
+    const { files: next, problem } = mergePickedFiles(files, picked);
     setFiles(next);
-    setFileProblem(problems.join(' '));
+    setFileProblem(problem);
+    setFileNames((prev) => {
+      const out = { ...prev };
+      next.forEach((f) => { if (out[fileKey(f)] === undefined) out[fileKey(f)] = stem(f); });
+      return out;
+    });
   }
 
+  const fileKey = (f) => `${f.name}|${f.size}|${f.lastModified}`;
+  const stem = (f) => f.name.replace(/\.pdf$/i, '');
   const removeFile = (i) => setFiles((fs) => fs.filter((_, idx) => idx !== i));
 
   function toggle(uid) {
@@ -86,7 +83,10 @@ export default function CreateProject({ user, onCancel, onCreated }) {
     const form = new FormData();
     form.append('name', name.trim());
     form.append('location', location.trim());
-    files.forEach((f) => form.append('floorplans[]', f));
+    files.forEach((f) => {
+      form.append('floorplans[]', f);
+      form.append('floorplan_names[]', (fileNames[fileKey(f)] ?? stem(f)).trim());
+    });
     chosen.forEach((uid) => form.append('assignees[]', String(uid)));
 
     const res = await createProject(form);
@@ -147,6 +147,10 @@ export default function CreateProject({ user, onCancel, onCreated }) {
                 <li key={`${f.name}-${f.size}`}>
                   <span className="file-name">{f.name}</span>
                   <span className="muted">{size(f.size)}</span>
+                  <input type="text" className="file-name-input" maxLength={100} disabled={busy}
+                    value={fileNames[fileKey(f)] ?? stem(f)}
+                    onChange={(e) => setFileNames((prev) => ({ ...prev, [fileKey(f)]: e.target.value }))}
+                    placeholder="Floorplan name" aria-label={`Name for ${f.name}`} />
                   <button type="button" className="link" onClick={() => removeFile(i)} aria-label={`Remove ${f.name}`}>
                     Remove
                   </button>

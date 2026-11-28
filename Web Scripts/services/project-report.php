@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/auth-permissions.php';
+require_once __DIR__ . '/floorplan-names.php';
 
 function report_person(?string $fname, ?string $lname, ?string $email): string
 {
@@ -7,13 +8,15 @@ function report_person(?string $fname, ?string $lname, ?string $email): string
     return $name !== '' ? $name : (string) $email;
 }
 
-//Collect project information
+// Collects everything about one project for the PDF report.
+// Returns null when the project doesn't exist or the user may not view it.
 function get_project_report(PDO $pdo, int $uid, ?string $permissions, int $pid): ?array
 {
     if (!can_view_project($pdo, $uid, $permissions, $pid)) {
         return null;
     }
 
+    // Project + owner
     $stmt = $pdo->prepare(
         'SELECT p.pid, p.name, p.location, p.status, p.create_date, p.last_update_date,
                 u.fname, u.lname, u.email
@@ -41,6 +44,7 @@ function get_project_report(PDO $pdo, int $uid, ?string $permissions, int $pid):
         'counts'     => ['floorplans' => 0, 'tasks' => 0, 'attachments' => 0, 'by_status' => []],
     ];
 
+    // Members
     $stmt = $pdo->prepare(
         'SELECT u.fname, u.lname, u.email, u.company, u.permissions, pu.assigned_date
            FROM project_users pu JOIN users u ON u.uid = pu.uid
@@ -57,18 +61,21 @@ function get_project_report(PDO $pdo, int $uid, ?string $permissions, int $pid):
         ];
     }
 
-    $stmt = $pdo->prepare('SELECT fpid, upload_date FROM floorplans WHERE pid = ? ORDER BY fpid');
+    // Floorplans
+    $stmt = $pdo->prepare('SELECT f.fpid, f.upload_date, ' . fp_name_sql($pdo) . ' AS name FROM floorplans f WHERE f.pid = ? ORDER BY f.fpid');
     $stmt->execute([$pid]);
     $plans = [];
     foreach ($stmt->fetchAll() as $i => $f) {
         $plans[(int) $f['fpid']] = [
             'number'   => $i + 1,
+            'name'     => fp_display_name($f['name'], $i + 1),
             'uploaded' => $f['upload_date'],
             'assigned' => [],
             'tasks'    => [],
         ];
     }
 
+    // People assigned to each floorplan
     $stmt = $pdo->prepare(
         'SELECT fu.fpid, u.fname, u.lname, u.email
            FROM floorplan_users fu
@@ -123,6 +130,7 @@ function get_project_report(PDO $pdo, int $uid, ?string $permissions, int $pid):
         ];
     }
 
+    // People assigned to each task
     $stmt = $pdo->prepare(
         'SELECT tu.tid, u.fname, u.lname, u.email
            FROM task_users tu
@@ -136,6 +144,7 @@ function get_project_report(PDO $pdo, int $uid, ?string $permissions, int $pid):
         $tasks[(int) $r['tid']]['assigned'][] = report_person($r['fname'], $r['lname'], $r['email']);
     }
 
+    // Attachments (names and metadata only; the files themselves are not embedded)
     $stmt = $pdo->prepare(
         'SELECT a.tid, a.original_name, a.file_path, a.upload_date, u.fname, u.lname, u.email
            FROM attachments a
@@ -155,6 +164,7 @@ function get_project_report(PDO $pdo, int $uid, ?string $permissions, int $pid):
         $report['counts']['attachments']++;
     }
 
+    // Assemble
     foreach ($tasks as $t) {
         $plans[$t['fpid']]['tasks'][] = $t;
         $report['counts']['tasks']++;

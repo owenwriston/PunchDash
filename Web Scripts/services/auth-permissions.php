@@ -111,3 +111,15 @@ function manageable_member_roles(PDO $pdo, int $actorUid, ?string $actorPermissi
             return [];
     }
 }
+
+// Admins can add floorplans to any project; a Project Owner only to their own.
+function can_add_floorplans(?string $permissions, int $actorUid, int $ownerUid): bool
+{
+    return can_delete_project($permissions, $actorUid, $ownerUid);
+}
+
+// Rename a project (same people who may delete it or add floorplans: admins, and the owner of the project)
+function can_edit_project(?string $permissions, int $actorUid, int $ownerUid): bool
+{
+    return can_delete_project($permissions, $actorUid, $ownerUid);
+}

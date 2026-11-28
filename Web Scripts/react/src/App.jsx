@@ -1,30 +1,53 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import Header from './Header.jsx';
 import Login from './Login.jsx';
 import CreateAccount from './CreateAccount.jsx';
 import Dashboard from './Dashboard.jsx';
 import CreateProject from './CreateProject.jsx';
+import ManageUsers from './ManageUsers.jsx';
+import ProjectDetails from './ProjectDetails.jsx';
+import ProjectMembers from './ProjectMembers.jsx';
+import Settings from './Settings.jsx';
+
+// The PDF viewer pulls in PDF.js (large), so it is only downloaded when someone opens a floorplan
+const FloorplanViewer = lazy(() => import('./FloorplanViewer.jsx'));
 import { getSession, logout, setCsrf, setUnauthorizedHandler } from './api.js';
 
-// Screens, chosen by the URL hash so the browser back button works.
-const ROUTES = {
-  '#/login': 'login',
-  '#/create-account': 'create-account',
-  '#/dashboard': 'dashboard',
-  '#/create-project': 'create-project',
-};
+// Screens, chosen by the URL hash so the browser back button works:
+//   #/login  #/create-account  #/dashboard  #/create-project  #/manage-users  #/settings
+//   #/project/12            (project details)
+//   #/project/12/members    (project members)
+//   #/project/12/floorplan/5  (floorplan PDF with task stamps)
+const SIMPLE = ['login', 'create-account', 'dashboard', 'create-project', 'manage-users', 'settings'];
 const PUBLIC_VIEWS = ['login', 'create-account'];
 
-const viewFromHash = () => ROUTES[window.location.hash] || null;
-const goTo = (view) => {
-  const hash = Object.keys(ROUTES).find((h) => ROUTES[h] === view);
-  window.location.hash = hash;
+// Turns the URL hash into { name, pid }, or null when it is not a known screen.
+function parseHash() {
+  const [name, id, sub, fp] = window.location.hash.replace(/^#\/?/, '').split('/');
+  if (SIMPLE.includes(name) && id === undefined) return { name };
+  if (name === 'project') {
+    const pid = Number.parseInt(id, 10);
+    if (!(pid > 0) || String(pid) !== id) return null;
+    if (sub === undefined) return { name: 'project', pid };
+    if (sub === 'members' && fp === undefined) return { name: 'project-members', pid };
+    if (sub === 'floorplan') {
+      const fpid = Number.parseInt(fp, 10);
+      if (fpid > 0 && String(fpid) === fp) return { name: 'floorplan', pid, fpid };
+    }
+  }
+  return null;
+}
+
+const goTo = (name, pid) => {
+  if (name === 'project') window.location.hash = `#/project/${pid}`;
+  else if (name === 'project-members') window.location.hash = `#/project/${pid}/members`;
+  else window.location.hash = `#/${name}`;
 };
 
 export default function App() {
   // user: undefined = still checking, null = logged out, object = logged in
   const [user, setUser] = useState(undefined);
-  const [view, setView] = useState(viewFromHash);
+  const [view, setView] = useState(parseHash);
   const [notice, setNotice] = useState('');   // message shown on the login screen
   const [flash, setFlash] = useState('');     // message shown on the dashboard
 
@@ -53,7 +76,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const onHash = () => setView(viewFromHash());
+    const onHash = () => setView(parseHash());
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -61,8 +84,9 @@ export default function App() {
   // Keep the screen and the login state consistent
   useEffect(() => {
     if (user === undefined) return;
-    if (user && (view === null || PUBLIC_VIEWS.includes(view))) goTo('dashboard');
-    if (!user && (view === null || !PUBLIC_VIEWS.includes(view))) goTo('login');
+    const name = view ? view.name : null;
+    if (user && (name === null || PUBLIC_VIEWS.includes(name))) goTo('dashboard');
+    if (!user && (name === null || !PUBLIC_VIEWS.includes(name))) goTo('login');
   }, [user, view]);
 
   async function handleLogout() {
@@ -83,8 +107,23 @@ export default function App() {
     );
   }
 
+  const name = view ? view.name : null;
   let screen = null;
-  if (user && view === 'create-project') {
+  if (user && name === 'manage-users') {
+    screen = <ManageUsers user={user} />;
+  } else if (user && name === 'settings') {
+    screen = <Settings onSaved={loadSession} />;
+  } else if (user && name === 'project') {
+    screen = <ProjectDetails key={view.pid} pid={view.pid} />;
+  } else if (user && name === 'floorplan') {
+    screen = (
+      <Suspense fallback={<p className="muted" role="status">Loading viewer…</p>}>
+        <FloorplanViewer key={view.fpid} pid={view.pid} fpid={view.fpid} />
+      </Suspense>
+    );
+  } else if (user && name === 'project-members') {
+    screen = <ProjectMembers key={view.pid} pid={view.pid} />;
+  } else if (user && name === 'create-project') {
     screen = (
       <CreateProject
         user={user}
@@ -92,7 +131,7 @@ export default function App() {
         onCreated={() => { setFlash('Project created.'); goTo('dashboard'); }}
       />
     );
-  } else if (user && view === 'dashboard') {
+  } else if (user && name === 'dashboard') {
     screen = (
       <Dashboard
         user={user}
@@ -102,7 +141,7 @@ export default function App() {
         onCreateProject={() => goTo('create-project')}
       />
     );
-  } else if (!user && view === 'create-account') {
+  } else if (!user && name === 'create-account') {
     screen = (
       <CreateAccount
         onBack={() => goTo('login')}

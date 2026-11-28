@@ -1,0 +1,3 @@
+# Task photos/videos are served through api/attachment-file.php, which checks permissions.
+# Block direct URL access to the files.
+Require all denied

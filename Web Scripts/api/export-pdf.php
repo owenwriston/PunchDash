@@ -1,0 +1,106 @@
+<?php
+// POST JSON {pids: [1, 2] | scope: "all", snips: {"<task id>": "data:image/jpeg;base64,..."}}:
+// returns ONE PDF report. With scope "all" (or no pids) it covers every project this person can see.
+// "snips" are small pictures of each stamp on its floorplan, made in the browser; they are optional.
+require __DIR__ . '/_common.php';
+require __DIR__ . '/../services/db-connect.php';
+require __DIR__ . '/../services/auth-permissions.php';
+require __DIR__ . '/../services/display-projs.php';
+require __DIR__ . '/../services/project-report.php';
+require __DIR__ . '/../services/project-pdf.php';
+
+require_method('POST');
+$me = require_login($pdo);
+
+// PHP drops the whole body when it is bigger than post_max_size
+$raw = file_get_contents('php://input');
+if ($raw === '' && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+    json_out(['ok' => false, 'error' => 'The report data is larger than the server allows (post_max_size in php.ini). Export fewer projects at a time.'], 413);
+}
+require_csrf();
+
+$in = json_decode($raw, true);
+if (!is_array($in)) {
+    json_out(['ok' => false, 'error' => 'Invalid request.'], 400);
+}
+
+$uid = (int) $me['uid'];
+const EXPORT_MAX_PROJECTS = 200;
+
+// Which projects: the ones asked for, or everything this person can see
+if (($in['scope'] ?? '') === 'all' || !is_array($in['pids'] ?? null) || count($in['pids']) === 0) {
+    $rows = get_user_projects($pdo, $uid, $me['permissions'], ['sort' => 'name']);
+    $pids = array_map(fn($r) => (int) $r['pid'], $rows);
+} else {
+    $pids = array_values(array_unique(array_filter(array_map('intval', $in['pids']), fn($n) => $n > 0)));
+}
+$pids = array_slice($pids, 0, EXPORT_MAX_PROJECTS);
+
+$reports = [];
+foreach ($pids as $pid) {
+    $r = get_project_report($pdo, $uid, $me['permissions'], $pid);   // null = missing or not allowed: skipped
+    if ($r !== null) {
+        $reports[] = $r;
+    }
+}
+if (count($reports) === 0) {
+    json_out(['ok' => false, 'error' => 'There are no projects to export.'], 404);
+}
+
+// Only keep pictures for tasks that are really in this report, and only real, small JPEGs
+$taskIds = [];
+foreach ($reports as $r) {
+    foreach ($r['floorplans'] as $f) {
+        foreach ($f['tasks'] as $t) {
+            $taskIds[(int) $t['tid']] = true;
+        }
+    }
+}
+$tmpFiles = [];
+$snips    = [];
+if (is_array($in['snips'] ?? null)) {
+    foreach ($in['snips'] as $tid => $data) {
+        $tid = (int) $tid;
+        if (!isset($taskIds[$tid]) || !is_string($data) || strlen($data) > 200000
+            || !preg_match('#^data:image/jpeg;base64,([A-Za-z0-9+/=]+)$#', $data, $m)) {
+            continue;
+        }
+        $bytes = base64_decode($m[1], true);
+        $info  = $bytes !== false && strlen($bytes) <= 150000 ? @getimagesizefromstring($bytes) : false;
+        if (!$info || $info[2] !== IMAGETYPE_JPEG || $info[0] < 20 || $info[1] < 20 || $info[0] > 1000 || $info[1] > 800) {
+            continue;
+        }
+        $tmp = tempnam(sys_get_temp_dir(), 'pdsnip');
+        if ($tmp !== false && file_put_contents($tmp, $bytes) !== false) {
+            $tmpFiles[] = $tmp;
+            $snips[$tid] = $tmp;
+        }
+    }
+}
+
+try {
+    $pdf = count($reports) === 1 && !(($in['scope'] ?? '') === 'all')
+        ? build_project_pdf($reports[0], $snips)
+        : build_projects_pdf($reports, $snips);
+} finally {
+    foreach ($tmpFiles as $f) {
+        @unlink($f);
+    }
+}
+
+if (count($reports) === 1 && !(($in['scope'] ?? '') === 'all')) {
+    $base = preg_replace('/[^A-Za-z0-9_-]+/', '_', (string) $reports[0]['project']['name']);
+    $base = trim($base, '_') !== '' ? trim($base, '_') . '-report' : 'project-' . $reports[0]['project']['pid'] . '-report';
+} else {
+    $base = 'punchdash-all-projects-' . date('Y-m-d');
+}
+
+while (ob_get_level() > 0) {
+    ob_end_clean();
+}
+header('Content-Type: application/pdf');
+header('Content-Disposition: attachment; filename="' . $base . '.pdf"');
+header('Content-Length: ' . strlen($pdf));
+header('Cache-Control: private, no-store');
+echo $pdf;
+exit;

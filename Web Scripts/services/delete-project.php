@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/auth-permissions.php';
 require_once __DIR__ . '/upload-fp.php';
+require_once __DIR__ . '/task-attachments.php';
 
 const ATTACHMENT_DIR = __DIR__ . '/../storage/attachments';
 
@@ -52,8 +53,6 @@ function delete_project(PDO $pdo, int $actorUid, int $pid): string
 
     // Files last, so a failed delete never leaves a project pointing at missing files
     delete_stored_floorplans(array_map('basename', $planFiles));
-    foreach ($attachFiles as $f) {
-        @unlink(ATTACHMENT_DIR . '/' . basename($f));
-    }
+    delete_task_media_files($attachFiles);   // photos/videos (uploads/task-media, and the older storage/attachments)
     return '';
 }

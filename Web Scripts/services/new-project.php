@@ -1,7 +1,10 @@
 <?php
 require_once __DIR__ . '/upload-fp.php';
+require_once __DIR__ . '/floorplan-names.php';
 
-//validates create project form for db
+// Backend service: validates the form, then saves a new project,
+// its assigned people, and its floorplans in one transaction.
+// Returns an error message, or '' on success.
 function create_project(PDO $pdo, int $ownerUid, array $in, array $files): string
 {
     $name     = trim($in['name'] ?? '');
@@ -19,6 +22,19 @@ function create_project(PDO $pdo, int $ownerUid, array $in, array $files): strin
         return $error;
     }
 
+    // Optional floorplan names, in the same order as the files
+    $rawNames = is_array($in['floorplan_names'] ?? null) ? array_values($in['floorplan_names']) : [];
+    $names = [];
+    foreach (array_keys($files) as $i) {
+        [$n, $err] = fp_clean_name($rawNames[$i] ?? null);
+        if ($err !== '') {
+            return $err;
+        }
+        $names[$i] = $n;
+    }
+
+    // Selected people: keep valid ids, drop duplicates and the owner
+    // (the owner is linked through projects.uid_owner already).
     $assignees = array_values(array_unique(array_filter(
         array_map('intval', (array) ($in['assignees'] ?? [])),
         fn($id) => $id > 0 && $id !== $ownerUid
@@ -51,9 +67,16 @@ function create_project(PDO $pdo, int $ownerUid, array $in, array $files): strin
             $insUser->execute([$pid, $uid]);
         }
 
-        $insPlan = $pdo->prepare('INSERT INTO floorplans (pid, file_path) VALUES (?, ?)');
-        foreach ($saved as $path) {
-            $insPlan->execute([$pid, $path]);
+        if (fp_has_name($pdo)) {
+            $insPlan = $pdo->prepare('INSERT INTO floorplans (pid, file_path, name) VALUES (?, ?, ?)');
+            foreach (array_values($saved) as $i => $path) {
+                $insPlan->execute([$pid, $path, $names[$i] ?? null]);
+            }
+        } else {
+            $insPlan = $pdo->prepare('INSERT INTO floorplans (pid, file_path) VALUES (?, ?)');
+            foreach ($saved as $path) {
+                $insPlan->execute([$pid, $path]);
+            }
         }
 
         $pdo->commit();
