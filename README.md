@@ -10,14 +10,14 @@ PunchDash is a website built on a three tier system architecture consisting of a
 
 ## 2. Source Code & Repository Setup
 * Clone or download the project repository (PunchDash) from GitHub (`https://github.com/owenwriston/PunchDash`).
-* Place the project files inside your local web server's root directory (specifically, the `htdocs` folder created by XAMPP) and ensure proper folder read and write permissions so the server can store uploaded floorplan PDFs (`uploads/floorplans/`) and task photo and video attachments (`uploads/attachments/`).
+* Place the `Web Scripts` folder (or its contents) inside your local web server's root directory (specifically, the `htdocs` folder created by XAMPP) and ensure proper folder read and write permissions so the server can store uploaded floorplan PDFs (`storage/floorplans/`) and task photo and video attachments (`uploads/task-media/`).
 
 ## 3. Frontend Runtime & React UI Setup
 * Ensure Node.js is installed on your machine to run the React frontend.
-* Run `npm install` inside the `PunchDash/react` directory (where `package.json` is located) to install React and PDF.js.
-* Run `npm run dev` inside `PunchDash/react` to start the local React server (or run `npm run build` to prepare the website files to open directly through XAMPP).
+* Run `npm install` inside the `htdocs/Web Scripts/react` directory (where `package.json` is located) to install React and PDF.js.
+* Run `npm run dev` inside `htdocs/Web Scripts/react` to start the local React server.
 
 ## 4. Accessing PunchDash in a Web Browser
 * Open a supported web browser on a desktop computer or iPad (like Chrome or Windows).
-* Navigate to the local host URL for the website (such as `http://localhost/PunchDash/main.php` or the local React development port).
+* Navigate to the local host URL for the website: `http://localhost/Web%20Scripts/main.php`.
 * On the Login screen, sign in with an existing account from the `users` table (such as the default Admin with password "adminuser") or click Create account to register a new user, complete validation, and access the Project Dashboard.
