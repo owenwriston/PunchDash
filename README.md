@@ -19,5 +19,5 @@ PunchDash is a website built on a three tier system architecture consisting of a
 
 ## 4. Accessing PunchDash in a Web Browser
 * Open a supported web browser on a desktop computer or iPad (like Chrome or Windows).
-* Navigate to the local host URL for the website: `http://localhost/Web%20Scripts/main.php`.
+* Click on the local host URL displayed in the terminal after running `npm run dev` (such as `http://localhost:5173/`).
 * On the Login screen, sign in with an existing account from the `users` table (such as the default Admin with password "adminuser") or click Create account to register a new user, complete validation, and access the Project Dashboard.
