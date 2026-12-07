@@ -27,6 +27,33 @@ if (!is_array($in)) {
 $uid = (int) $me['uid'];
 const EXPORT_MAX_PROJECTS = 200;
 
+// Default to an empty list if no filters came in
+$rawFilters = [];
+
+// Check if the browser sent a valid filters array
+if (isset($in['filters']) && is_array($in['filters'])) {
+    // Save the raw filters sent from the browser
+    $rawFilters = $in['filters'];
+}
+
+// Clean the raw filter values using our existing helper
+$filters = normalize_project_filters($rawFilters);
+
+// Track if any search, status, scope, or sort is active
+$hasFilters = false;
+
+// Check if search, status, or scope filters are active
+if (project_filters_active($filters)) {
+    // Mark filters as active
+    $hasFilters = true;
+}
+
+// Check if a non-default sort order was chosen
+if ($filters['sort'] !== 'recent') {
+    // Mark filters as active for custom sorting
+    $hasFilters = true;
+}
+
 // Which projects: the ones asked for, or everything this person can see
 if (($in['scope'] ?? '') === 'all' || !is_array($in['pids'] ?? null) || count($in['pids']) === 0) {
     $rows = get_user_projects($pdo, $uid, $me['permissions'], ['sort' => 'name']);
