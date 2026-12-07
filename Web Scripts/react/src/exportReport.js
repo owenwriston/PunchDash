@@ -98,7 +98,17 @@ function saveBlob(blob, filename) {
 // Makes and downloads a PDF report: one project ({ pids: [id] }) or every project you can see ({ all: true }).
 // Each task gets a picture of its stamp on the floorplan; if a floorplan cannot be read the report is still made without it.
 // onProgress(text) is called with a short status message. Returns { ok, error, pictures, skipped }.
-export async function exportReport({ pids, all = false, onProgress = () => {} }) {
+// Accepts optional dashboard filters in the export options.
+export async function exportReport({ pids, all = false, projectFilters = null, onProgress = () => {} }) {
+  // Track whether active dashboard filters were passed in
+  let hasFilters = false;
+  
+  // Check if projectFilters is a valid non-empty object
+  if (projectFilters && typeof projectFilters === 'object' && Object.keys(projectFilters).length > 0) {
+    // Mark filters as active for this export
+    hasFilters = true;
+  }
+
   let ids = pids || [];
   if (all) {
     onProgress('Finding your projects…');
