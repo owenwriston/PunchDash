@@ -54,8 +54,13 @@ if ($filters['sort'] !== 'recent') {
     $hasFilters = true;
 }
 
-// Which projects: the ones asked for, or everything this person can see
-if (($in['scope'] ?? '') === 'all' || !is_array($in['pids'] ?? null) || count($in['pids']) === 0) {
+// Check if we should load projects using dashboard filters
+if ($hasFilters) {
+    // Get matching projects using the cleaned dashboard filters
+    $rows = get_user_projects($pdo, $uid, $me['permissions'], $filters);
+    // Extract just the project ID numbers from the rows
+    $pids = array_map(fn($r) => (int) $r['pid'], $rows);
+} elseif (($in['scope'] ?? '') === 'all' || !is_array($in['pids'] ?? null) || count($in['pids']) === 0) {
     $rows = get_user_projects($pdo, $uid, $me['permissions'], ['sort' => 'name']);
     $pids = array_map(fn($r) => (int) $r['pid'], $rows);
 } else {
@@ -106,9 +111,20 @@ if (is_array($in['snips'] ?? null)) {
 }
 
 try {
-    $pdf = count($reports) === 1 && !(($in['scope'] ?? '') === 'all')
-        ? build_project_pdf($reports[0], $snips)
-        : build_projects_pdf($reports, $snips);
+    // Check if this is a single unfiltered project export
+    if (count($reports) === 1 && ($in['scope'] ?? '') !== 'all' && !$hasFilters) {
+        $pdf = build_project_pdf($reports[0], $snips);
+    } else {
+        // Prepare active filters to pass to the multi-project builder
+        $activeFilters = [];
+        // Only pass filters if at least one filter is active
+        if ($hasFilters) {
+            // Store the cleaned filters for the PDF summary page
+            $activeFilters = $filters;
+        }
+        // Build the multi-project PDF report with optional filter details
+        $pdf = build_projects_pdf($reports, $snips, $activeFilters);
+    }
 } finally {
     foreach ($tmpFiles as $f) {
         @unlink($f);
