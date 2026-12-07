@@ -110,7 +110,30 @@ export async function exportReport({ pids, all = false, projectFilters = null, o
   }
 
   let ids = pids || [];
-  if (all) {
+  
+  // Check if we should load projects using dashboard filters
+  if (hasFilters) {
+    // Show progress message while loading filtered projects
+    onProgress('Finding matching projects…');
+	
+    // Load projects from the server using active dashboard filters
+    const list = await getProjects(projectFilters);
+	
+    // Check if the filtered project list failed to load
+    if (!list.ok) {
+      // Return the error message to the caller
+      return { ok: false, error: list.error || 'Could not load your projects.' };
+    }
+	
+    // Extract the project IDs from the matching projects
+    ids = list.projects.map((p) => p.pid);
+	
+    // Check if zero projects matched the active filters
+    if (ids.length === 0) {
+      // Stop and tell the user no projects matched
+      return { ok: false, error: 'No projects match your current filters.' };
+    }
+  } else if (all) {
     onProgress('Finding your projects…');
     const list = await getProjects({ sort: 'name' });
     if (!list.ok) return { ok: false, error: list.error || 'Could not load your projects.' };
