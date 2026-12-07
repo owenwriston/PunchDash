@@ -318,20 +318,69 @@ function build_project_pdf(array $r, array $snips = []): string
 }
 
 // One PDF with a summary page followed by every project's report.
-function build_projects_pdf(array $reports, array $snips = []): string
+// Accept an optional list of active dashboard filters
+function build_projects_pdf(array $reports, array $snips = [], array $filters = []): string
 {
+	// Track whether this export is filtered or unfiltered
+    $isFiltered = count($filters) > 0;
+	
+    // Set the default title for unfiltered exports
+    $title = 'All projects';
+    
+	// Switch the title when dashboard filters are active
+    if ($isFiltered) {
+        // Use the filtered projects title
+        $title = 'Filtered projects';
+    }
+	
     $pdf = new_report_pdf('PunchDash - all projects report');
-    $pdf->projectName = 'All projects';
+    $pdf->projectName = $title;
     $pdf->AddPage();
 
-    $pdf->h1('All projects');
+    $pdf->h1($title);
     $pdf->kv('Generated', date('M j, Y g:i A'));
     $pdf->kv('Projects', (string) count($reports));
     $tasks = 0;
     foreach ($reports as $r) { $tasks += $r['counts']['tasks']; }
     $pdf->kv('Tasks', (string) $tasks);
+	
+	// Check if we need to show active dashboard filter details
+    if ($isFiltered) {
+        // Create a list to hold each active filter description
+        $parts = [];
+		
+        // Check if a search term was used
+        if (isset($filters['q']) && $filters['q'] !== '') {
+            // Add the search text to our filter list
+            $parts[] = 'Search: "' . $filters['q'] . '"';
+        }
+		
+        // Check if a project status filter was used
+        if (isset($filters['status']) && $filters['status'] !== '') {
+            // Add the formatted status label to our filter list
+            $parts[] = 'Status: ' . pdf_label($filters['status']);
+        }
+        
+		// Check if a project ownership scope filter was used
+        if (isset($filters['scope']) && $filters['scope'] !== 'all') {
+            // Add the formatted scope label to our filter list
+            $parts[] = 'Show: ' . pdf_label($filters['scope']);
+        }
+        
+		// Check if a sort option was provided
+        if (isset($filters['sort']) && $filters['sort'] !== '') {
+            // Add the formatted sort label to our filter list
+            $parts[] = 'Sort: ' . pdf_label($filters['sort']);
+        }
+        
+		// Check if we have any filter descriptions to show
+        if (count($parts) > 0) {
+            // Print all active filters on one clean line
+            $pdf->kv('Filters', implode(' | ', $parts));
+        }
+    }
+	
     $pdf->Ln(3);
-
     $pdf->h2('Projects');
     if (count($reports) === 0) {
         $pdf->para('There are no projects to report.');
