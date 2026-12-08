@@ -176,7 +176,21 @@ export async function exportReport({ pids, all = false, projectFilters = null, o
     if (!pdfjsLib) skipped = plans.length;
   }
 
-  let payload = { pids: ids, scope: all ? 'all' : undefined, snips };
+  // Create request payload with project IDs and stamp images
+  let payload = { pids: ids, snips };
+  
+  // Include all of the scope only when exporting every project unfiltered
+  if (all && !hasFilters) {
+    // Set scope to all so backend exports every project
+    payload.scope = 'all';
+  }
+  
+  // Check if dashboard filters are active for this export
+  if (hasFilters) {
+    // Send active filters so backend prints them on PDF
+    payload.filters = projectFilters;
+  }
+  
   if (JSON.stringify(payload).length > MAX_BODY_CHARS) {
     payload = { ...payload, snips: {} };    // too big to send: make the report without pictures
     skipped = plans.length;
