@@ -116,6 +116,14 @@ export default function Dashboard({ user, flash, onClearFlash, onFlash, onCreate
     }
   }
 
+  // Choose export button label based on whether filters are active
+  let exportButtonLabel = 'Export all projects';
+  
+  if (hasActiveFilters) {
+    // Update button label when exporting filtered projects
+    exportButtonLabel = 'Export filtered projects';
+  }
+
   return (
     <section className="wide" aria-labelledby="dash-title">
       <div className="page-head">
@@ -124,8 +132,13 @@ export default function Dashboard({ user, flash, onClearFlash, onFlash, onCreate
           <p className="subtitle">Welcome, {user.fname}.</p>
         </div>
         <div className="actions">
-          <button type="button" className="btn btn-small btn-outline" onClick={() => runExport({ all: true })} disabled={!!exporting}>
-            Export all projects
+          <button
+            type="button"
+            className="btn btn-small btn-outline"
+            onClick={() => runExport({ all: true, projectFilters: getActiveProjectFilters() })}
+            disabled={!!exporting}
+          >
+            {exportButtonLabel}
           </button>
           <a className="btn btn-small btn-outline" href="#/settings">Account settings</a>
           {user.can_manage_users && (
