@@ -1,25 +1,33 @@
 <?php
 require_once __DIR__ . '/auth-permissions.php';
+require_once __DIR__ . '/display-projs.php';
 require_once __DIR__ . '/floorplan-names.php';
 
-// Renames a project. Returns ['error' => message or '', 'http' => status, 'name' => saved name].
-function rename_project(PDO $pdo, int $uid, ?string $permissions, int $pid, $newName): array
+// Updates a project's name, status, and location.
+// Returns ['error' => message or '', 'http' => status, 'project' => saved fields].
+function update_project(PDO $pdo, int $uid, ?string $permissions, int $pid, array $fields): array
 {
-    $fail = fn(string $msg, int $http = 422) => ['error' => $msg, 'http' => $http, 'name' => ''];
+    $fail = fn(string $msg, int $http = 422) => ['error' => $msg, 'http' => $http, 'project' => null];
 
-    $stmt = $pdo->prepare('SELECT uid_owner FROM projects WHERE pid = ?');
+    $stmt = $pdo->prepare('SELECT uid_owner, name, status, location FROM projects WHERE pid = ?');
     $stmt->execute([$pid]);
-    $owner = $stmt->fetchColumn();
-    if ($pid <= 0 || $owner === false || !can_view_project($pdo, $uid, $permissions, $pid)) {
+    $current = $stmt->fetch();
+    if ($pid <= 0 || !$current || !can_view_project($pdo, $uid, $permissions, $pid)) {
         return $fail('Project not found.', 404);
     }
-    if (!can_edit_project($permissions, $uid, (int) $owner)) {
-        return $fail('Only an Admin or the project owner can rename this project.', 403);
+    if (!can_edit_project($permissions, $uid, (int) $current['uid_owner'])) {
+        return $fail('Only an Admin or the project owner can edit this project.', 403);
     }
-    if (!is_string($newName)) {
+
+    // Use submitted values when provided, otherwise keep current values
+    $rawName     = array_key_exists('name', $fields) ? $fields['name'] : $current['name'];
+    $rawStatus   = array_key_exists('status', $fields) ? $fields['status'] : $current['status'];
+    $rawLocation = array_key_exists('location', $fields) ? $fields['location'] : $current['location'];
+
+    if (!is_string($rawName)) {
         return $fail('Please enter a project name.');
     }
-    $name = trim(preg_replace('/\s+/u', ' ', $newName) ?? '');
+    $name = trim(preg_replace('/\s+/u', ' ', $rawName) ?? '');
     if ($name === '') {
         return $fail('Please enter a project name.');
     }
@@ -30,8 +38,32 @@ function rename_project(PDO $pdo, int $uid, ?string $permissions, int $pid, $new
         return $fail('The project name is too long (255 characters at most).');
     }
 
-    $pdo->prepare('UPDATE projects SET name = ?, last_update_date = CURRENT_TIMESTAMP WHERE pid = ?')->execute([$name, $pid]);
-    return ['error' => '', 'http' => 200, 'name' => $name];
+    if (!is_string($rawStatus) || !in_array($rawStatus, PROJECT_STATUSES, true)) {
+        return $fail('Please choose a valid project status.');
+    }
+
+    if (!is_string($rawLocation)) {
+        return $fail('Please enter a project location.');
+    }
+    $location = trim(preg_replace('/\s+/u', ' ', $rawLocation) ?? '');
+    if ($location === '') {
+        return $fail('Please enter a project location.');
+    }
+    if (preg_match('/[\x00-\x1F\x7F]/', $location)) {
+        return $fail('The project location contains invalid characters.');
+    }
+    if (mb_strlen($location) > 255) {
+        return $fail('The project location is too long (255 characters at most).');
+    }
+
+    $pdo->prepare('UPDATE projects SET name = ?, status = ?, location = ?, last_update_date = CURRENT_TIMESTAMP WHERE pid = ?')
+        ->execute([$name, $rawStatus, $location, $pid]);
+
+    return [
+        'error'   => '',
+        'http'    => 200,
+        'project' => ['name' => $name, 'status' => $rawStatus, 'location' => $location],
+    ];
 }
 
 // Names or renames a floorplan. An empty name clears it (the app then shows "Floorplan N").
