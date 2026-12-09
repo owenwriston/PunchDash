@@ -27,7 +27,40 @@ export default function Dashboard({ user, flash, onClearFlash, onFlash, onCreate
 
   const set = (key) => (e) => setFilters((f) => ({ ...f, [key]: e.target.value }));
   const clear = () => setFilters({ q: '', status: '', scope: 'all', sort: 'recent' });
-  const dirty = filters.q !== '' || filters.status !== '' || filters.scope !== 'all' || filters.sort !== 'recent';
+  const hasActiveFilters = filters.q.trim() !== '' || filters.status !== '' || filters.scope !== 'all' || filters.sort !== 'recent';
+  
+  // Return active dashboard filters or null when using default view
+  function getActiveProjectFilters() {
+    // Return null if no filters are active
+    if (!hasActiveFilters) {
+      return null;
+    }
+
+    // Build an object with only non-default filter values
+    const active = {};
+	
+    // Include search text when entered
+    if (filters.q.trim() !== '') {
+      active.q = filters.q.trim();
+    }
+	
+    // Include status when a specific status is selected
+    if (filters.status !== '') {
+      active.status = filters.status;
+    }
+	
+    // Include ownership scope when not showing all projects
+    if (filters.scope !== 'all') {
+      active.scope = filters.scope;
+    }
+	
+    // Include sort order when changed from default recent sort
+    if (filters.sort !== 'recent') {
+      active.sort = filters.sort;
+    }
+	
+    return active;
+  }
 
   // Load projects whenever a filter changes (short delay so typing doesn't spam the server)
   useEffect(() => {
@@ -154,7 +187,7 @@ export default function Dashboard({ user, flash, onClearFlash, onFlash, onCreate
             <option value="status">Status</option>
           </select>
         </label>
-        {dirty && (
+        {hasActiveFilters && (
           <button type="button" className="link clear" onClick={clear}>Clear</button>
         )}
       </div>
