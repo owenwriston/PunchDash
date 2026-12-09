@@ -59,6 +59,11 @@ export default function Dashboard({ user, flash, onClearFlash, onFlash, onCreate
       active.sort = filters.sort;
     }
 	
+	// Return null if no valid filters were added
+    if (Object.keys(active).length === 0) {
+      return null;
+    }
+	
     return active;
   }
 
