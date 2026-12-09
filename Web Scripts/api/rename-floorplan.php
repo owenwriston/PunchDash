@@ -2,7 +2,7 @@
 // POST {fpid, name}: names or renames a floorplan (empty name = back to "Floorplan N").
 require __DIR__ . '/_common.php';
 require __DIR__ . '/../services/db-connect.php';
-require __DIR__ . '/../services/rename-project.php';
+require __DIR__ . '/../services/update-project.php';
 
 require_method('POST');
 $me = require_login($pdo);
