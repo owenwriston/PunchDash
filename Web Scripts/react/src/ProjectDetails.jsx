@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { addFloorplans, deleteFloorplan, getProject, renameFloorplan, renameProject } from './api.js';
+import { addFloorplans, deleteFloorplan, getProject, renameFloorplan, updateProject } from './api.js';
 import { phpPage } from './config.js';
 import { exportReport } from './exportReport.js';
 import { fileSize, mergePickedFiles } from './fileUtils.js';
 
+const STATUSES = ['active', 'on_hold', 'completed', 'archived'];
 const label = (s) => s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
 function formatDate(value) {
@@ -24,8 +25,9 @@ export default function ProjectDetails({ pid }) {
   const [uploading, setUploading] = useState(false);
   const [deleting, setDeleting] = useState(0);   // fpid being deleted
   const [fileNames, setFileNames] = useState({});  // names typed for the files about to be uploaded
-  const [editName, setEditName] = useState(null);  // project name being edited (null = not editing)
+  const [editForm, setEditForm] = useState(null);  // { name, status, location } while editing (null = view mode)
   const [renamingPlan, setRenamingPlan] = useState(null);   // { fpid, value } while a floorplan is being renamed
+  const [savingProject, setSavingProject] = useState(false);
   const [savingName, setSavingName] = useState(false);
   const [exporting, setExporting] = useState('');
   const fileInput = useRef(null);
@@ -46,20 +48,25 @@ export default function ProjectDetails({ pid }) {
   const fileKey = (f) => `${f.name}|${f.size}|${f.lastModified}`;
   const stem = (f) => f.name.replace(/\.pdf$/i, '');
 
-  async function saveProjectName(e) {
+  async function saveProjectDetails(e) {
     e.preventDefault();
-    if (!editName.trim()) { setError('Please enter a project name.'); return; }
-    setSavingName(true);
+    if (!editForm.name.trim()) { setError('Please enter a project name.'); return; }
+	if (!editForm.location.trim()) { setError('Please enter a project location.'); return; }
+    setSavingProject(true);
     setError('');
     setOk('');
-    const res = await renameProject(pid, editName);
-    setSavingName(false);
+    const res = await updateProject(pid, {
+      name: editForm.name,
+      status: editForm.status,
+      location: editForm.location,
+    });
+    setSavingProject(false);
     if (res.ok) {
-      setEditName(null);
-      setOk('Project renamed.');
+      setEditForm(null);
+      setOk('Project updated.');
       load();
     } else if (res.auth !== false) {
-      setError(res.error || 'Could not rename the project.');
+      setError(res.error || 'Could not update the project.');
     }
   }
 
@@ -170,24 +177,64 @@ export default function ProjectDetails({ pid }) {
 
       <div className="page-head">
         <div>
-          {editName === null ? (
+          {editForm === null ? (
+		  <>
             <h1 id="proj-title" className="title-row">
               {p.name}
               {p.can_rename && (
-                <button type="button" className="btn btn-small btn-outline" onClick={() => { setEditName(p.name); setError(''); setOk(''); }}>
-                  Rename
-                </button>
+				<button
+					type="button"
+					className="btn btn-small btn-outline"
+					onClick={() => {
+						setEditForm({ name: p.name, status: p.status, location: p.location || '' });
+						setError('');
+						setOk('');
+					}}
+					>
+					Edit project
+				</button>
               )}
             </h1>
+			<p className="subtitle"><span className={`badge badge-${p.status}`}>{label(p.status)}</span></p>
+          </>
           ) : (
-            <form className="inline-edit" onSubmit={saveProjectName}>
-              <label className="visually-hidden" htmlFor="proj-name-input">Project name</label>
-              <input id="proj-name-input" type="text" value={editName} onChange={(e) => setEditName(e.target.value)} maxLength={255} autoFocus />
-              <button type="submit" className="btn btn-small" disabled={savingName}>{savingName ? 'Saving…' : 'Save'}</button>
-              <button type="button" className="btn btn-small btn-outline" onClick={() => setEditName(null)} disabled={savingName}>Cancel</button>
-            </form>
+            <form className="filters" onSubmit={saveProjectDetails}>
+				<label className="field grow">
+					<span>Project name</span>
+					<input
+						type="text"
+						value={editForm.name}
+						onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
+						maxLength={255}
+						autoFocus
+					/>
+				</label>
+				<label className="field">
+					<span>Status</span>
+					<select
+						value={editForm.status}
+						onChange={(e) => setEditForm((f) => ({ ...f, status: e.target.value }))}
+						>
+						{STATUSES.map((s) => <option key={s} value={s}>{label(s)}</option>)}
+					</select>
+				</label>
+				<label className="field grow">
+					<span>Location</span>
+					<input
+						type="text"
+						value={editForm.location}
+						onChange={(e) => setEditForm((f) => ({ ...f, location: e.target.value }))}
+						maxLength={255}
+					/>
+					</label>
+				<button type="submit" className="btn btn-small" disabled={savingProject}>
+					{savingProject ? 'Saving…' : 'Save'}
+				</button>
+				<button type="button" className="btn btn-small btn-outline" onClick={() => setEditForm(null)} disabled={savingProject}>
+					Cancel
+				</button>
+			</form>
           )}
-          <p className="subtitle"><span className={`badge badge-${p.status}`}>{label(p.status)}</span></p>
         </div>
         <div className="actions">
           <button type="button" className="btn btn-small btn-outline" onClick={exportPdf} disabled={!!exporting}>Export PDF</button>
