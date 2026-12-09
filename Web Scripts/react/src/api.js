@@ -98,8 +98,8 @@ export const addTaskAttachments = (tid, files) => {
 export const deleteAttachment = (aid) => request('POST', 'delete-attachment.php', { json: { aid } });
 export const deleteFloorplan = (fpid) => request('POST', 'delete-floorplan.php', { json: { fpid } });
 
-// Renaming
-export const renameProject = (pid, name) => request('POST', 'rename-project.php', { json: { pid, name } });
+// Updating project details and renaming floorplans
+export const updateProject = (pid, fields) => request('POST', 'update-project.php', { json: { pid, ...fields } });
 export const renameFloorplan = (fpid, name) => request('POST', 'rename-floorplan.php', { json: { fpid, name } });
 
 // Editing and deleting a task (the stamp's details, status, initials, dates, assignees)
